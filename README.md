@@ -1,50 +1,18 @@
-# Welcome to your Expo app 👋
+# Plaquinhas Lu
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Aplicativo existente evoluído em Expo 55, React Native, TypeScript e Expo Router. Android, iOS e web.
 
-## Get started
+Dashboard, pedidos com fotos e pagamentos, clientes com histórico, calendário de entregas e configurações. Persistência local preservada; integração Supabase opcional via ambiente, Auth persistente, RLS e fotos privadas.
 
-1. Install dependencies
+- [Análise da base e plano](docs/ANALISE.md)
+- [Configuração Supabase, migração e Vercel](docs/CONFIGURACAO.md)
+- SQL: supabase/migrations/001_initial.sql
+- Ambiente: .env.example
 
-   ```bash
-   npm install
-   ```
+Execute npm install e npm run start. Para web: npm run web. Verificação: npm run typecheck, npm run lint, npm test, npm run build:web.
 
-2. Start the app
+## Organização
 
-   ```bash
-   npx expo start
-   ```
+app contém rotas; components contém interface; contexts gerencia sessão e estado; services encapsula banco, migração, backup e fotos; types define entidades; utils valida datas e valores; lib inicializa Supabase.
 
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
-```
-
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Não execute reset-project: é um utilitário do template que apaga/reorganiza o aplicativo. Dados antigos em @pedidos nunca são removidos pela migração.

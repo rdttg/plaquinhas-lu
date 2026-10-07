@@ -1,35 +1,37 @@
-import { Tabs } from 'expo-router';
-import React from 'react';
-
-import { HapticTab } from '@/components/haptic-tab';
-import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
-
+import { Tabs } from "expo-router";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import type { ComponentProps } from "react";
+import { palette } from "@/components/app-ui";
+const tabs: [string, string, ComponentProps<typeof MaterialIcons>["name"]][] = [
+  ["index", "Início", "home"],
+  ["pedidos", "Pedidos", "receipt-long"],
+  ["clientes", "Clientes", "people-outline"],
+  ["calendario", "Calendário", "event"],
+  ["configuracoes", "Config.", "settings"],
+];
 export default function TabLayout() {
-  const colorScheme = useColorScheme();
-
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
         headerShown: false,
-        tabBarButton: HapticTab,
-      }}>
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Home',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="house.fill" color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="explore"
-        options={{
-          title: 'Explore',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="paperplane.fill" color={color} />,
-        }}
-      />
+        tabBarActiveTintColor: palette.rose,
+        tabBarInactiveTintColor: palette.muted,
+        tabBarStyle: { backgroundColor: "#fff", borderTopColor: palette.line },
+        tabBarLabelStyle: { fontSize: 11 },
+      }}
+    >
+      {tabs.map(([name, title, icon]) => (
+        <Tabs.Screen
+          key={name}
+          name={name}
+          options={{
+            title,
+            tabBarIcon: ({ color, size }) => (
+              <MaterialIcons name={icon} color={color} size={size} />
+            ),
+          }}
+        />
+      ))}
     </Tabs>
   );
 }

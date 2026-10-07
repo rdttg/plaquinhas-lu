@@ -1,172 +1,382 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as ImagePicker from 'expo-image-picker';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { Alert, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity } from 'react-native';
-
-interface Pedido {
-  id: string;
-  nome: string;
-  valor: string;
-  descricao: string;
-  dataEntrega: string;
-  dataCadastro: string;
-  status: 'Pendente' | 'Entregue';
-  imagem: string | null;
-}
-
-export default function CadastroPedido() {
+import { useEffect, useRef, useState } from "react";
+import { Image, Text, View } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import * as ImagePicker from "expo-image-picker";
+import { randomUUID } from "expo-crypto";
+import { useData } from "@/contexts/DataContext";
+import { statuses, type Pedido, type Cliente } from "@/types/models";
+import {
+  Button,
+  DataState,
+  Empty,
+  Field,
+  Screen,
+  ui,
+} from "@/components/app-ui";
+import { OrderImage } from "@/components/order-image";
+import type { Photo } from "@/services/images";
+import {
+  dateLabel,
+  dateMask,
+  errorMessage,
+  moneyInput,
+  parseDate,
+  parseMoney,
+  today,
+} from "@/utils/format";
+export default function Cadastro() {
+  const { id, clienteId } = useLocalSearchParams<{
+    id?: string;
+    clienteId?: string;
+  }>();
   const router = useRouter();
-  const { id } = useLocalSearchParams(); // Pega o ID enviado pela lista
-
-  const [nome, setNome] = useState('');
-  const [valor, setValor] = useState('');
-  const [descricao, setDescricao] = useState('');
-  const [dataEntrega, setDataEntrega] = useState('');
-  const [imagem, setImagem] = useState<string | null>(null);
-
-  // 1. Efeito para carregar os dados caso seja uma EDIÇÃO
+  const data = useData();
+  const existing = data.pedidos.find((p) => p.id === id);
+  const init = useRef(false);
+  const [client, setClient] = useState(clienteId || "");
+  const [newClient, setNewClient] = useState(!clienteId);
+  const [nome, setNome] = useState("");
+  const [telefone, setTelefone] = useState("");
+  const [clientSearch, setClientSearch] = useState("");
+  const [descricao, setDescricao] = useState("");
+  const [valor, setValor] = useState("");
+  const [paid, setPaid] = useState("0,00");
+  const [ordered, setOrdered] = useState(dateLabel(today()));
+  const [delivery, setDelivery] = useState("");
+  const [status, setStatus] = useState<Pedido["status"]>("Novo");
+  const [notes, setNotes] = useState("");
+  const [payment, setPayment] = useState("");
+  const [priority, setPriority] = useState<Pedido["prioridade"]>("Normal");
+  const [photo, setPhoto] = useState<Photo | null>(null);
+  const [remove, setRemove] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const newId = useRef(randomUUID());
+  const clientDraftId = useRef(randomUUID());
   useEffect(() => {
-    if (id) {
-      carregarDadosParaEdicao();
+    if (existing && !init.current) {
+      init.current = true;
+      setClient(existing.cliente_id);
+      setNewClient(false);
+      setDescricao(existing.descricao);
+      setValor(moneyInput(existing.valor));
+      setPaid(moneyInput(existing.valor_pago));
+      setOrdered(dateLabel(existing.data_pedido));
+      setDelivery(
+        existing.data_entrega ? dateLabel(existing.data_entrega) : "",
+      );
+      setStatus(existing.status);
+      setNotes(existing.observacoes);
+      setPayment(existing.forma_pagamento);
+      setPriority(existing.prioridade);
     }
-  }, [id]);
-
-  const carregarDadosParaEdicao = async () => {
-    const dados = await AsyncStorage.getItem('@pedidos');
-    if (dados) {
-      const pedidos: Pedido[] = JSON.parse(dados);
-      const pedidoParaEditar = pedidos.find(p => p.id === id);
-      
-      if (pedidoParaEditar) {
-        setNome(pedidoParaEditar.nome);
-        setValor(pedidoParaEditar.valor);
-        setDescricao(pedidoParaEditar.descricao);
-        setDataEntrega(pedidoParaEditar.dataEntrega);
-        setImagem(pedidoParaEditar.imagem);
-      }
-    }
-  };
-
-  const aplicarMascaraData = (valor: string) => {
-    
-  const soNumeros = valor.replace(/\D/g, '');
-  
-
-  return soNumeros
-    .replace(/(\d{2})(\d)/, '$1/$2')
-    .replace(/(\d{2})(\d)/, '$1/$2')
-    .replace(/(\d{4})(\d)/, '$1');
-};
-
-  const selecionarImagem = async () => {
-    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (permissionResult.granted === false) {
-      Alert.alert("Erro", "Você precisa permitir o acesso às fotos!");
-      return;
-    }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      quality: 1,
-    });
-
-    if (!result.canceled) {
-      setImagem(result.assets[0].uri);
-    }
-  };
-
-  const salvarPedido = async () => {
-    if (!nome || !valor) {
-      Alert.alert("Aviso", "Por favor, preencha pelo menos o nome e o valor.");
-      return;
-    }
-
+  }, [existing]);
+  async function selectPhoto() {
+    setError("");
     try {
-      const dadosExistentes = await AsyncStorage.getItem('@pedidos');
-      let pedidosAtuais: Pedido[] = dadosExistentes ? JSON.parse(dadosExistentes) : [];
-
-      if (id) {
-        // 2. LÓGICA DE EDIÇÃO: Atualiza o item existente
-        pedidosAtuais = pedidosAtuais.map(p => 
-          p.id === id 
-            ? { ...p, nome, valor, descricao, dataEntrega, imagem } 
-            : p
-        );
-        Alert.alert("Sucesso!", "Pedido atualizado.");
-      } else {
-        // 3. LÓGICA DE NOVO: Cria um novo ID e objeto
-        const novoPedido: Pedido = {
-          id: Math.random().toString(36).substring(7),
-          nome,
-          valor,
-          descricao,
-          dataEntrega,
-          dataCadastro: new Date().toLocaleDateString('pt-BR'),
-          status: 'Pendente',
-          imagem
-        };
-        pedidosAtuais.push(novoPedido);
-        Alert.alert("Sucesso!", "Novo pedido cadastrado.");
+      const permission =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        setError("Permita o acesso às fotos para escolher uma imagem.");
+        return;
       }
-
-      await AsyncStorage.setItem('@pedidos', JSON.stringify(pedidosAtuais));
-      router.replace('/'); 
-    } catch (e) {
-      Alert.alert("Erro", "Falha ao salvar o pedido.");
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsEditing: true,
+        quality: 0.8,
+        base64: true,
+      });
+      if (!result.canceled) {
+        const a = result.assets[0];
+        setPhoto({ uri: a.uri, base64: a.base64, mimeType: a.mimeType });
+        setRemove(false);
+      }
+    } catch {
+      setError("Não foi possível abrir as fotos. Tente novamente.");
     }
-  };
-
+  }
+  async function save() {
+    if (busy || data.busy) return;
+    setError("");
+    setBusy(true);
+    try {
+      const amount = parseMoney(valor),
+        amountPaid = parseMoney(paid);
+      if (amountPaid > amount)
+        throw new Error(
+          "O valor pago não pode ser maior que o valor do pedido.",
+        );
+      const orderDate = parseDate(ordered);
+      if (!orderDate) throw new Error("Informe a data do pedido.");
+      const deliveryDate = parseDate(delivery);
+      if (deliveryDate && deliveryDate < orderDate)
+        throw new Error("A entrega deve ser na data do pedido ou depois.");
+      let selected = client;
+      if (newClient) {
+        if (!nome.trim()) throw new Error("Informe o nome do cliente.");
+        const c: Cliente = {
+          id: clientDraftId.current,
+          nome: nome.trim(),
+          telefone: telefone.trim(),
+          instagram: "",
+          observacoes: "",
+          created_at: new Date().toISOString(),
+        };
+        await data.saveCliente(c);
+        selected = c.id;
+        setClient(c.id);
+        setNewClient(false);
+      } else if (!data.clientes.some((c) => c.id === selected))
+        throw new Error("Selecione um cliente ou cadastre um novo.");
+      const p: Pedido = {
+        ...(existing || {}),
+        id: existing?.id || newId.current,
+        cliente_id: selected,
+        descricao: descricao.trim(),
+        valor: amount,
+        valor_pago: amountPaid,
+        data_pedido: orderDate,
+        data_entrega: deliveryDate,
+        status,
+        observacoes: notes.trim(),
+        forma_pagamento: payment.trim(),
+        prioridade: priority,
+        imagem_path: existing?.imagem_path || null,
+        imagem_local: existing?.imagem_local || null,
+        created_at: existing?.created_at || new Date().toISOString(),
+      };
+      const warning = await data.savePedido(p, photo, remove);
+      setSaved(true);
+      setError(warning || "");
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (saved)
+    return (
+      <Screen
+        title="Pedido salvo"
+        subtitle="Sua encomenda foi registrada com sucesso."
+      >
+        {!!error && <Text style={ui.error}>{error}</Text>}
+        <Button
+          title="Ver pedido"
+          onPress={() =>
+            router.replace({
+              pathname: "/pedido",
+              params: { id: id || newId.current },
+            })
+          }
+        />
+        <Button
+          secondary
+          title="Voltar aos pedidos"
+          onPress={() => router.replace("/pedidos")}
+        />
+      </Screen>
+    );
   return (
-    <ScrollView style={styles.container}>
-      <Text style={styles.title}>{id ? "Editar Encomenda ✏️" : "Nova Encomenda 🪵"}</Text>
-
-      <Text style={styles.label}>Nome do Cliente</Text>
-      <TextInput style={styles.input} placeholder="Quem comprou?" value={nome} onChangeText={setNome} />
-
-      <Text style={styles.label}>Valor da Plaquinha (R$)</Text>
-      <TextInput style={styles.input} placeholder="Ex: 50,00" keyboardType="numeric" value={valor} onChangeText={setValor} />
-
-      <Text style={styles.label}>Previsão de Entrega</Text>
-<TextInput 
-  style={styles.input} 
-  placeholder="DD/MM/AAAA" 
-  keyboardType="numeric"
-  maxLength={10} // Impede de digitar mais que 10 caracteres
-  value={dataEntrega} 
-  onChangeText={(texto) => setDataEntrega(aplicarMascaraData(texto))} 
-/>
-
-      <Text style={styles.label}>Descrição / Detalhes da Arte</Text>
-      <TextInput style={[styles.input, { height: 100, textAlignVertical: 'top' }]} placeholder="Ex: Frase 'Lar Doce Lar'..." multiline value={descricao} onChangeText={setDescricao} />
-
-      <TouchableOpacity style={styles.btnImage} onPress={selecionarImagem}>
-        <Text style={styles.btnImageText}>{imagem ? "✅ Imagem Anexada" : "📸 Escolher Foto"}</Text>
-      </TouchableOpacity>
-
-      {imagem && <Image source={{ uri: imagem }} style={styles.preview} />}
-
-      <TouchableOpacity style={styles.btnSalvar} onPress={salvarPedido}>
-        <Text style={styles.btnSalvarText}>{id ? "SALVAR ALTERAÇÕES" : "CADASTRAR PEDIDO"}</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity onPress={() => router.back()} style={styles.btnCancelar}>
-        <Text style={{ color: '#666' }}>Cancelar</Text>
-      </TouchableOpacity>
-    </ScrollView>
+    <Screen
+      title={id ? "Editar pedido" : "Novo pedido"}
+      subtitle="Os detalhes que você precisa para produzir e entregar."
+    >
+      <DataState />
+      {id && !existing && !data.loading && !data.error ? (
+        <Empty text="Este pedido não foi encontrado." />
+      ) : (
+        !data.loading &&
+        !data.error && (
+          <>
+            <View style={ui.card}>
+              <Text style={ui.section}>Cliente</Text>
+              <View style={ui.row}>
+                <Button
+                  title="Cliente existente"
+                  secondary={newClient}
+                  onPress={() => setNewClient(false)}
+                  disabled={busy}
+                />
+                <Button
+                  title="Novo cliente"
+                  secondary={!newClient}
+                  onPress={() => setNewClient(true)}
+                  disabled={busy}
+                />
+              </View>
+              {newClient ? (
+                <>
+                  <Field
+                    label="Nome do cliente *"
+                    value={nome}
+                    onChangeText={setNome}
+                  />
+                  <Field
+                    label="Telefone / WhatsApp"
+                    value={telefone}
+                    onChangeText={setTelefone}
+                    keyboardType="phone-pad"
+                  />
+                </>
+              ) : (
+                <>
+                  <Field
+                    label="Buscar cliente"
+                    value={clientSearch}
+                    onChangeText={setClientSearch}
+                  />
+                  {client && (
+                    <Text style={ui.small}>
+                      Selecionado:{" "}
+                      {data.clientes.find((c) => c.id === client)?.nome}
+                    </Text>
+                  )}
+                  {data.clientes
+                    .filter((c) =>
+                      c.nome.toLowerCase().includes(clientSearch.toLowerCase()),
+                    )
+                    .slice(0, 20)
+                    .map((c) => (
+                      <Button
+                        key={c.id}
+                        title={
+                          c.nome + (client === c.id ? " · selecionado" : "")
+                        }
+                        secondary={client !== c.id}
+                        onPress={() => setClient(c.id)}
+                      />
+                    ))}
+                  {!data.clientes.length && (
+                    <Text style={ui.small}>
+                      Cadastre um novo cliente para começar.
+                    </Text>
+                  )}
+                </>
+              )}
+            </View>
+            <View style={ui.card}>
+              <Text style={ui.section}>Plaquinha e valores</Text>
+              <Field
+                label="Descrição"
+                placeholder="Frase, cores, tamanho e detalhes da arte"
+                value={descricao}
+                onChangeText={setDescricao}
+                multiline
+              />
+              <Field
+                label="Valor (R$) *"
+                placeholder="50,00"
+                value={valor}
+                onChangeText={setValor}
+                keyboardType="decimal-pad"
+              />
+              <Field
+                label="Valor pago (R$)"
+                value={paid}
+                onChangeText={setPaid}
+                keyboardType="decimal-pad"
+              />
+              <Field
+                label="Forma de pagamento"
+                placeholder="Pix, dinheiro, cartão…"
+                value={payment}
+                onChangeText={setPayment}
+              />
+              <Button
+                secondary
+                title={photo ? "Trocar foto" : "Escolher foto"}
+                onPress={() => void selectPhoto()}
+                disabled={busy}
+              />
+              {photo ? (
+                <Image
+                  source={{ uri: photo.uri }}
+                  style={{ width: "100%", height: 240, borderRadius: 12 }}
+                />
+              ) : existing && !remove ? (
+                <OrderImage pedido={existing} />
+              ) : null}
+              {(photo || existing?.imagem_path || existing?.imagem_local) &&
+                !remove && (
+                  <Button
+                    secondary
+                    title="Remover foto"
+                    onPress={() => {
+                      setPhoto(null);
+                      setRemove(true);
+                    }}
+                    disabled={busy}
+                  />
+                )}
+            </View>
+            <View style={ui.card}>
+              <Text style={ui.section}>Produção e entrega</Text>
+              <Field
+                label="Data do pedido *"
+                placeholder="DD/MM/AAAA"
+                value={ordered}
+                onChangeText={(v) => setOrdered(dateMask(v))}
+                keyboardType="numeric"
+              />
+              <Field
+                label="Data de entrega"
+                placeholder="DD/MM/AAAA"
+                value={delivery}
+                onChangeText={(v) => setDelivery(dateMask(v))}
+                keyboardType="numeric"
+              />
+              <Text style={ui.label}>Status</Text>
+              <View style={ui.row}>
+                {statuses.map((s) => (
+                  <Button
+                    key={s}
+                    title={s}
+                    secondary={status !== s}
+                    onPress={() => setStatus(s)}
+                  />
+                ))}
+              </View>
+              <Text style={ui.label}>Prioridade</Text>
+              <View style={ui.row}>
+                {(["Normal", "Alta"] as const).map((s) => (
+                  <Button
+                    key={s}
+                    title={s}
+                    secondary={priority !== s}
+                    onPress={() => setPriority(s)}
+                  />
+                ))}
+              </View>
+              <Field
+                label="Observações"
+                value={notes}
+                onChangeText={setNotes}
+                multiline
+              />
+            </View>
+            {!!error && (
+              <Text accessibilityRole="alert" style={ui.error}>
+                {error}
+              </Text>
+            )}
+            <Button
+              title={busy ? "Salvando…" : "Salvar pedido"}
+              onPress={() => void save()}
+              disabled={busy || data.busy}
+            />
+            <Button
+              secondary
+              title="Cancelar"
+              onPress={() =>
+                router.canGoBack() ? router.back() : router.replace("/pedidos")
+              }
+              disabled={busy}
+            />
+          </>
+        )
+      )}
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, backgroundColor: '#FDF5E6' },
-  title: { fontSize: 24, fontWeight: 'bold', marginBottom: 20, marginTop: 30, color: '#5D2E0A' },
-  label: { fontWeight: 'bold', color: '#5D2E0A', marginBottom: 5 },
-  input: { backgroundColor: '#fff', padding: 15, borderRadius: 10, marginBottom: 15, borderWidth: 1, borderColor: '#D2B48C' },
-  btnImage: { backgroundColor: '#DEB887', padding: 15, borderRadius: 10, alignItems: 'center', marginBottom: 15 },
-  btnImageText: { color: '#5D2E0A', fontWeight: 'bold' },
-  preview: { width: '100%', height: 250, borderRadius: 10, marginBottom: 15 },
-  btnSalvar: { backgroundColor: '#8B4513', padding: 20, borderRadius: 10, alignItems: 'center' },
-  btnSalvarText: { color: '#fff', fontWeight: 'bold', fontSize: 18 },
-  btnCancelar: { marginTop: 20, marginBottom: 50, alignItems: 'center' }
-});
