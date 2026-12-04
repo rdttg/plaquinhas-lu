@@ -1,6 +1,6 @@
 export const statuses = [
   "Novo",
-  "Em produção",
+  "Pago",
   "Pronto",
   "Entregue",
   "Cancelado",

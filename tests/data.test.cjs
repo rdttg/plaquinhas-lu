@@ -183,7 +183,7 @@ function migrationFixture() {
       persistLocalPhoto: async (p) => p.uri,
     },
     "@/types/models": {
-      statuses: ["Novo", "Em produção", "Pronto", "Entregue", "Cancelado"],
+      statuses: ["Novo", "Pago", "Pronto", "Entregue", "Cancelado"],
     },
     "@/utils/format": format,
   });
